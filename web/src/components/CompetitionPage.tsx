@@ -5,11 +5,20 @@ import { api } from '../lib/api';
 import type { CompetitionData } from '../types';
 import { ComparisonChart } from './ComparisonChart';
 import { TraderConfigViewModal } from './TraderConfigViewModal';
+import { PasswordProtection } from './PasswordProtection';
 import { getTraderColor } from '../utils/traderColors';
 import { useLanguage } from '../contexts/LanguageContext';
 import { t } from '../i18n/translations';
 
 export function CompetitionPage() {
+  return (
+    <PasswordProtection>
+      <CompetitionPageContent />
+    </PasswordProtection>
+  );
+}
+
+function CompetitionPageContent() {
   const { language } = useLanguage();
   const [selectedTrader, setSelectedTrader] = useState<any>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);

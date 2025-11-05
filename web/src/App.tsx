@@ -3,10 +3,7 @@ import useSWR from 'swr';
 import { api } from './lib/api';
 import { EquityChart } from './components/EquityChart';
 import { AITradersPage } from './components/AITradersPage';
-import { LoginPage } from './components/LoginPage';
-import { RegisterPage } from './components/RegisterPage';
 import { CompetitionPage } from './components/CompetitionPage';
-import { LandingPage } from './pages/LandingPage';
 import AILearning from './components/AILearning';
 import { LanguageProvider, useLanguage } from './contexts/LanguageContext';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
@@ -42,7 +39,6 @@ function App() {
   const { language, setLanguage } = useLanguage();
   const { user, token, logout, isLoading } = useAuth();
   const { config: systemConfig, loading: configLoading } = useSystemConfig();
-  const [route, setRoute] = useState(window.location.pathname);
 
   // 从URL hash读取初始页面状态（支持刷新保持页面）
   const getInitialPage = (): Page => {
@@ -176,15 +172,6 @@ function App() {
   // 用于显示密钥后6位
   console.log('交易所配置加载:', exchangeConfigs.length);
 
-  // Handle routing
-  useEffect(() => {
-    const handlePopState = () => {
-      setRoute(window.location.pathname);
-    };
-    window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
-  }, []);
-
   // Show loading spinner while checking auth or config
   if (isLoading || configLoading) {
     return (
@@ -197,16 +184,23 @@ function App() {
     );
   }
 
-  // Show landing page for root route when not authenticated
+  // Show message if not authenticated and not in admin mode
   if (!systemConfig?.admin_mode && (!user || !token)) {
-    if (route === '/login') {
-      return <LoginPage />;
-    }
-    if (route === '/register') {
-      return <RegisterPage />;
-    }
-    // Default to landing page when not authenticated
-    return <LandingPage />;
+    return (
+      <div className="min-h-screen flex items-center justify-center" style={{ background: '#0B0E11' }}>
+        <div className="text-center max-w-md mx-auto p-6">
+          <div className="w-20 h-20 mx-auto mb-6 rounded-full flex items-center justify-center" style={{ background: 'rgba(240, 185, 11, 0.1)', border: '2px solid rgba(240, 185, 11, 0.3)' }}>
+            <Zap className="w-10 h-10" style={{ color: '#F0B90B' }} />
+          </div>
+          <h1 className="text-2xl font-bold mb-3" style={{ color: '#EAECEF' }}>
+            {t('authRequired', language) || 'Authentication Required'}
+          </h1>
+          <p style={{ color: '#848E9C' }}>
+            {t('enableAdminMode', language) || 'Please enable admin_mode in config.json to access the application.'}
+          </p>
+        </div>
+      </div>
+    );
   }
 
   return (

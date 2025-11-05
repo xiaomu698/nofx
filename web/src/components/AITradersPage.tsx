@@ -7,6 +7,7 @@ import { t, type Language } from '../i18n/translations';
 import { getExchangeIcon } from './ExchangeIcons';
 import { getModelIcon } from './ModelIcons';
 import { TraderConfigModal } from './TraderConfigModal';
+import { PasswordProtection } from './PasswordProtection';
 import { Bot, Brain, Landmark, BarChart3, Trash2, Plus, Users, AlertTriangle } from 'lucide-react';
 
 // 获取友好的AI模型名称
@@ -34,6 +35,16 @@ interface AITradersPageProps {
 }
 
 export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
+  const { language } = useLanguage();
+
+  return (
+    <PasswordProtection>
+      <AITradersPageContent onTraderSelect={onTraderSelect} />
+    </PasswordProtection>
+  );
+}
+
+function AITradersPageContent({ onTraderSelect }: AITradersPageProps) {
   const { language } = useLanguage();
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
@@ -878,13 +889,13 @@ function SignalSourceModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-      <div className="bg-gray-800 rounded-lg p-6 w-full max-w-lg relative" style={{ background: '#1E2329' }}>
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4 overflow-y-auto">
+      <div className="bg-gray-800 rounded-lg p-6 w-full max-w-lg relative my-8" style={{ background: '#1E2329', maxHeight: 'calc(100vh - 4rem)' }}>
         <h3 className="text-xl font-bold mb-4" style={{ color: '#EAECEF' }}>
           📡 {t('signalSourceConfig', language)}
         </h3>
         
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4 overflow-y-auto" style={{ maxHeight: 'calc(100vh - 12rem)' }}>
           <div>
             <label className="block text-sm font-semibold mb-2" style={{ color: '#EAECEF' }}>
               COIN POOL URL
@@ -1001,8 +1012,8 @@ function ModelConfigModal({
   const availableModels = allModels || [];
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-      <div className="bg-gray-800 rounded-lg p-6 w-full max-w-lg relative" style={{ background: '#1E2329' }}>
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4 overflow-y-auto">
+      <div className="bg-gray-800 rounded-lg p-6 w-full max-w-lg relative my-8" style={{ background: '#1E2329', maxHeight: 'calc(100vh - 4rem)' }}>
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-xl font-bold" style={{ color: '#EAECEF' }}>
             {editingModelId ? t('editAIModel', language) : t('addAIModel', language)}
@@ -1024,7 +1035,7 @@ function ModelConfigModal({
           )}
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4 overflow-y-auto" style={{ maxHeight: 'calc(100vh - 12rem)' }}>
           {!editingModelId && (
             <div>
               <label className="block text-sm font-semibold mb-2" style={{ color: '#EAECEF' }}>
@@ -1266,8 +1277,8 @@ function ExchangeConfigModal({
   const availableExchanges = allExchanges || [];
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-      <div className="bg-gray-800 rounded-lg p-6 w-full max-w-lg relative" style={{ background: '#1E2329' }}>
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4 overflow-y-auto">
+      <div className="bg-gray-800 rounded-lg p-6 w-full max-w-lg relative my-8" style={{ background: '#1E2329', maxHeight: 'calc(100vh - 4rem)' }}>
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-xl font-bold" style={{ color: '#EAECEF' }}>
             {editingExchangeId ? t('editExchange', language) : t('addExchange', language)}
@@ -1289,7 +1300,7 @@ function ExchangeConfigModal({
           )}
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4 overflow-y-auto" style={{ maxHeight: 'calc(100vh - 12rem)' }}>
           {!editingExchangeId && (
             <>
               <div>
