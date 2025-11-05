@@ -669,7 +669,7 @@ func (d *Database) UpdateAIModel(userID, id string, enabled bool, apiKey, custom
 	return err
 }
 
-// GetExchanges 获取用户的交易所配置
+// GetExchanges 获取用户的交易所配置（按类型和创建时间排序）
 func (d *Database) GetExchanges(userID string) ([]*ExchangeConfig, error) {
 	rows, err := d.db.Query(`
 		SELECT id, user_id, name, type, enabled, api_key, secret_key, testnet, 
@@ -678,7 +678,7 @@ func (d *Database) GetExchanges(userID string) ([]*ExchangeConfig, error) {
 		       COALESCE(aster_signer, '') as aster_signer,
 		       COALESCE(aster_private_key, '') as aster_private_key,
 		       created_at, updated_at 
-		FROM exchanges WHERE user_id = ? ORDER BY id
+		FROM exchanges WHERE user_id = ? ORDER BY type, created_at
 	`, userID)
 	if err != nil {
 		return nil, err
@@ -705,9 +705,9 @@ func (d *Database) GetExchanges(userID string) ([]*ExchangeConfig, error) {
 	return exchanges, nil
 }
 
-// UpdateExchange 更新交易所配置，如果不存在则创建用户特定配置
-func (d *Database) UpdateExchange(userID, id string, enabled bool, apiKey, secretKey string, testnet bool, hyperliquidWalletAddr, asterUser, asterSigner, asterPrivateKey string) error {
-	log.Printf("🔧 UpdateExchange: userID=%s, id=%s, enabled=%v", userID, id, enabled)
+// UpdateExchange 更新交易所配置，如果不存在则创建用户特定配置（支持多账户）
+func (d *Database) UpdateExchange(userID, id, name, typ string, enabled bool, apiKey, secretKey string, testnet bool, hyperliquidWalletAddr, asterUser, asterSigner, asterPrivateKey string) error {
+	log.Printf("🔧 UpdateExchange: userID=%s, id=%s, name=%s, type=%s, enabled=%v", userID, id, name, typ, enabled)
 
 	// 首先尝试更新现有的用户配置
 	result, err := d.db.Exec(`
@@ -733,20 +733,30 @@ func (d *Database) UpdateExchange(userID, id string, enabled bool, apiKey, secre
 	if rowsAffected == 0 {
 		log.Printf("💡 UpdateExchange: 没有现有记录，创建新记录")
 
-		// 根据交易所ID确定基本信息
-		var name, typ string
-		if id == "binance" {
-			name = "Binance Futures"
-			typ = "cex"
-		} else if id == "hyperliquid" {
-			name = "Hyperliquid"
-			typ = "dex"
-		} else if id == "aster" {
-			name = "Aster DEX"
-			typ = "dex"
-		} else {
-			name = id + " Exchange"
-			typ = "cex"
+		// 如果未提供name或type，使用默认值
+		if name == "" {
+			if id == "binance" {
+				name = "Binance Futures"
+			} else if id == "hyperliquid" {
+				name = "Hyperliquid"
+			} else if id == "aster" {
+				name = "Aster DEX"
+			} else {
+				name = id + " Exchange"
+			}
+		}
+		
+		if typ == "" {
+			// 从ID推断类型
+			if strings.HasPrefix(id, "binance") {
+				typ = "binance"
+			} else if strings.HasPrefix(id, "hyperliquid") {
+				typ = "hyperliquid"
+			} else if strings.HasPrefix(id, "aster") {
+				typ = "aster"
+			} else {
+				typ = "cex" // 默认CEX
+			}
 		}
 
 		log.Printf("🆕 UpdateExchange: 创建新记录 ID=%s, name=%s, type=%s", id, name, typ)
@@ -779,13 +789,78 @@ func (d *Database) CreateAIModel(userID, id, name, provider string, enabled bool
 	return err
 }
 
-// CreateExchange 创建交易所配置
+// CreateExchange 创建交易所配置（支持多账户）
+// 如果id为空或等于type，自动生成唯一ID：{type}_account{N}
 func (d *Database) CreateExchange(userID, id, name, typ string, enabled bool, apiKey, secretKey string, testnet bool, hyperliquidWalletAddr, asterUser, asterSigner, asterPrivateKey string) error {
-	_, err := d.db.Exec(`
-		INSERT OR IGNORE INTO exchanges (id, user_id, name, type, enabled, api_key, secret_key, testnet, hyperliquid_wallet_addr, aster_user, aster_signer, aster_private_key) 
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	// 如果没有指定id或id等于type，自动生成唯一ID
+	if id == "" || id == typ {
+		// 查询已有的同类型交易所数量
+		var count int
+		err := d.db.QueryRow(`
+			SELECT COUNT(*) FROM exchanges 
+			WHERE user_id = ? AND type = ?
+		`, userID, typ).Scan(&count)
+		if err != nil {
+			return fmt.Errorf("查询交易所数量失败: %w", err)
+		}
+		
+		// 生成新的ID
+		if count == 0 {
+			id = typ // 第一个账户直接用type名称
+		} else {
+			id = fmt.Sprintf("%s_account%d", typ, count+1)
+		}
+		
+		log.Printf("✓ 自动生成交易所ID: %s (用户: %s, 类型: %s, 第%d个账户)", id, userID, typ, count+1)
+	}
+	
+	// 检查ID是否已存在
+	var exists int
+	err := d.db.QueryRow(`
+		SELECT COUNT(*) FROM exchanges 
+		WHERE id = ? AND user_id = ?
+	`, id, userID).Scan(&exists)
+	if err != nil {
+		return fmt.Errorf("检查交易所ID失败: %w", err)
+	}
+	if exists > 0 {
+		return fmt.Errorf("交易所配置ID '%s' 已存在", id)
+	}
+	
+	log.Printf("✓ 创建交易所配置: ID=%s, Name=%s, Type=%s, Testnet=%v", id, name, typ, testnet)
+	
+	_, err = d.db.Exec(`
+		INSERT INTO exchanges (id, user_id, name, type, enabled, api_key, secret_key, testnet, hyperliquid_wallet_addr, aster_user, aster_signer, aster_private_key, created_at, updated_at) 
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))
 	`, id, userID, name, typ, enabled, apiKey, secretKey, testnet, hyperliquidWalletAddr, asterUser, asterSigner, asterPrivateKey)
 	return err
+}
+
+// DeleteExchange 删除交易所配置
+func (d *Database) DeleteExchange(userID, id string) error {
+	log.Printf("🗑️  DeleteExchange: userID=%s, id=%s", userID, id)
+	
+	// 删除指定用户的交易所配置
+	result, err := d.db.Exec(`DELETE FROM exchanges WHERE id = ? AND user_id = ?`, id, userID)
+	if err != nil {
+		log.Printf("❌ DeleteExchange: 删除失败: %v", err)
+		return err
+	}
+	
+	// 检查是否有行被删除
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		log.Printf("❌ DeleteExchange: 获取影响行数失败: %v", err)
+		return err
+	}
+	
+	if rowsAffected == 0 {
+		log.Printf("⚠️  DeleteExchange: 没有找到要删除的记录")
+		return fmt.Errorf("exchange not found: id=%s, user_id=%s", id, userID)
+	}
+	
+	log.Printf("✅ DeleteExchange: 成功删除 %d 条记录", rowsAffected)
+	return nil
 }
 
 // CreateTrader 创建交易员

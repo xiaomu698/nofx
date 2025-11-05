@@ -360,18 +360,21 @@ func (tm *TraderManager) AddTraderFromDB(traderCfg *config.TraderRecord, aiModel
 		TradingCoins:          tradingCoins,
 	}
 
-	// 根据交易所类型设置API密钥
-	if exchangeCfg.ID == "binance" {
+	// 根据交易所类型设置API密钥（支持多账户：binance, binance_bot1, binance_strategy2等）
+	if exchangeCfg.Type == "binance" || strings.HasPrefix(exchangeCfg.ID, "binance") {
 		traderConfig.BinanceAPIKey = exchangeCfg.APIKey
 		traderConfig.BinanceSecretKey = exchangeCfg.SecretKey
 		traderConfig.BinanceTestnet = exchangeCfg.Testnet
-	} else if exchangeCfg.ID == "hyperliquid" {
+		log.Printf("🔑 配置Binance API Key: %s (Testnet: %v)", exchangeCfg.ID, exchangeCfg.Testnet)
+	} else if exchangeCfg.Type == "hyperliquid" || strings.HasPrefix(exchangeCfg.ID, "hyperliquid") {
 		traderConfig.HyperliquidPrivateKey = exchangeCfg.APIKey // hyperliquid用APIKey存储private key
 		traderConfig.HyperliquidWalletAddr = exchangeCfg.HyperliquidWalletAddr
-	} else if exchangeCfg.ID == "aster" {
+		log.Printf("🔑 配置Hyperliquid Private Key: %s", exchangeCfg.ID)
+	} else if exchangeCfg.Type == "aster" || strings.HasPrefix(exchangeCfg.ID, "aster") {
 		traderConfig.AsterUser = exchangeCfg.AsterUser
 		traderConfig.AsterSigner = exchangeCfg.AsterSigner
 		traderConfig.AsterPrivateKey = exchangeCfg.AsterPrivateKey
+		log.Printf("🔑 配置Aster账户: %s", exchangeCfg.ID)
 	}
 
 	// 根据AI模型设置API密钥
@@ -771,18 +774,21 @@ func (tm *TraderManager) loadSingleTrader(traderCfg *config.TraderRecord, aiMode
 		SystemPromptTemplate: traderCfg.SystemPromptTemplate, // 系统提示词模板
 	}
 
-	// 根据交易所类型设置API密钥
-	if exchangeCfg.ID == "binance" {
+	// 根据交易所类型设置API密钥（支持多账户：binance, binance_bot1, binance_strategy2等）
+	if exchangeCfg.Type == "binance" || strings.HasPrefix(exchangeCfg.ID, "binance") {
 		traderConfig.BinanceAPIKey = exchangeCfg.APIKey
 		traderConfig.BinanceSecretKey = exchangeCfg.SecretKey
 		traderConfig.BinanceTestnet = exchangeCfg.Testnet
-	} else if exchangeCfg.ID == "hyperliquid" {
+		log.Printf("🔑 配置Binance API Key: %s (Testnet: %v)", exchangeCfg.ID, exchangeCfg.Testnet)
+	} else if exchangeCfg.Type == "hyperliquid" || strings.HasPrefix(exchangeCfg.ID, "hyperliquid") {
 		traderConfig.HyperliquidPrivateKey = exchangeCfg.APIKey // hyperliquid用APIKey存储private key
 		traderConfig.HyperliquidWalletAddr = exchangeCfg.HyperliquidWalletAddr
-	} else if exchangeCfg.ID == "aster" {
+		log.Printf("🔑 配置Hyperliquid Private Key: %s", exchangeCfg.ID)
+	} else if exchangeCfg.Type == "aster" || strings.HasPrefix(exchangeCfg.ID, "aster") {
 		traderConfig.AsterUser = exchangeCfg.AsterUser
 		traderConfig.AsterSigner = exchangeCfg.AsterSigner
 		traderConfig.AsterPrivateKey = exchangeCfg.AsterPrivateKey
+		log.Printf("🔑 配置Aster账户: %s", exchangeCfg.ID)
 	}
 
 	// 根据AI模型设置API密钥

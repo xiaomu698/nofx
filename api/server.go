@@ -112,6 +112,7 @@ func (s *Server) setupRoutes() {
 			// 交易所配置
 			protected.GET("/exchanges", s.handleGetExchangeConfigs)
 			protected.PUT("/exchanges", s.handleUpdateExchangeConfigs)
+			protected.DELETE("/exchanges/:id", s.handleDeleteExchange)
 
 			// 用户信号源配置
 			protected.GET("/user/signal-sources", s.handleGetUserSignalSource)
@@ -254,6 +255,8 @@ type UpdateModelConfigRequest struct {
 
 type UpdateExchangeConfigRequest struct {
 	Exchanges map[string]struct {
+		Name                  string `json:"name"`                    // 显示名称（可选）
+		Type                  string `json:"type"`                    // 交易所类型：binance/hyperliquid/aster
 		Enabled               bool   `json:"enabled"`
 		APIKey                string `json:"api_key"`
 		SecretKey             string `json:"secret_key"`
@@ -906,7 +909,20 @@ func (s *Server) handleUpdateExchangeConfigs(c *gin.Context) {
 
 	// 更新每个交易所的配置
 	for exchangeID, exchangeData := range req.Exchanges {
-		err := s.database.UpdateExchange(userID, exchangeID, exchangeData.Enabled, exchangeData.APIKey, exchangeData.SecretKey, exchangeData.Testnet, exchangeData.HyperliquidWalletAddr, exchangeData.AsterUser, exchangeData.AsterSigner, exchangeData.AsterPrivateKey)
+		err := s.database.UpdateExchange(
+			userID, 
+			exchangeID, 
+			exchangeData.Name,  // 添加name参数
+			exchangeData.Type,  // 添加type参数
+			exchangeData.Enabled, 
+			exchangeData.APIKey, 
+			exchangeData.SecretKey, 
+			exchangeData.Testnet, 
+			exchangeData.HyperliquidWalletAddr, 
+			exchangeData.AsterUser, 
+			exchangeData.AsterSigner, 
+			exchangeData.AsterPrivateKey,
+		)
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("更新交易所 %s 失败: %v", exchangeID, err)})
 			return
@@ -922,6 +938,45 @@ func (s *Server) handleUpdateExchangeConfigs(c *gin.Context) {
 
 	log.Printf("✓ 交易所配置已更新: %+v", req.Exchanges)
 	c.JSON(http.StatusOK, gin.H{"message": "交易所配置已更新"})
+}
+
+// handleDeleteExchange 删除交易所配置
+func (s *Server) handleDeleteExchange(c *gin.Context) {
+	userID := c.GetString("user_id")
+	exchangeID := c.Param("id")
+
+	if exchangeID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "交易所ID不能为空"})
+		return
+	}
+
+	log.Printf("🗑️  删除交易所配置: userID=%s, exchangeID=%s", userID, exchangeID)
+
+	// 检查是否有交易员在使用该交易所
+	traders, err := s.database.GetTraders(userID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("检查交易员失败: %v", err)})
+		return
+	}
+
+	for _, trader := range traders {
+		if trader.ExchangeID == exchangeID {
+			c.JSON(http.StatusBadRequest, gin.H{
+				"error": fmt.Sprintf("无法删除：交易员 '%s' 正在使用该交易所", trader.Name),
+			})
+			return
+		}
+	}
+
+	// 删除交易所配置
+	err = s.database.DeleteExchange(userID, exchangeID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("删除交易所配置失败: %v", err)})
+		return
+	}
+
+	log.Printf("✅ 交易所配置已删除: %s", exchangeID)
+	c.JSON(http.StatusOK, gin.H{"message": "交易所配置已成功删除"})
 }
 
 // handleGetUserSignalSource 获取用户信号源配置

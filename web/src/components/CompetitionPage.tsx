@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Trophy, Medal } from 'lucide-react';
 import useSWR from 'swr';
 import { api } from '../lib/api';
@@ -13,6 +13,20 @@ export function CompetitionPage() {
   const { language } = useLanguage();
   const [selectedTrader, setSelectedTrader] = useState<any>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [allExchanges, setAllExchanges] = useState<any[]>([]);
+  
+  // 加载交易所配置
+  useEffect(() => {
+    const loadExchanges = async () => {
+      try {
+        const exchanges = await api.getExchangeConfigs();
+        setAllExchanges(exchanges);
+      } catch (error) {
+        console.error('Failed to load exchanges:', error);
+      }
+    };
+    loadExchanges();
+  }, []);
 
   const { data: competition } = useSWR<CompetitionData>(
     'competition',
@@ -150,7 +164,16 @@ export function CompetitionPage() {
                         <Medal className="w-5 h-5" style={{ color: index === 0 ? '#F0B90B' : index === 1 ? '#C0C0C0' : '#CD7F32' }} />
                       </div>
                       <div>
-                        <div className="font-bold text-sm" style={{ color: '#EAECEF' }}>{trader.trader_name}</div>
+                        <div className="font-bold text-sm" style={{ color: '#EAECEF' }}>
+                          {trader.trader_name}
+                          <span className="ml-2 text-xs font-mono" style={{ color: '#848E9C' }}>
+                            {(() => {
+                              const exchange = allExchanges?.find((e: any) => e.id === trader.exchange);
+                              const apiKeyLast6 = exchange?.apiKey ? exchange.apiKey.slice(-6) : '******';
+                              return `[···${apiKeyLast6}]`;
+                            })()}
+                          </span>
+                        </div>
                         <div className="text-xs mono font-semibold" style={{ color: traderColor }}>
                           {trader.ai_model.toUpperCase()} + {trader.exchange.toUpperCase()}
                         </div>
@@ -249,6 +272,13 @@ export function CompetitionPage() {
                       style={{ color: getTraderColor(sortedTraders, trader.trader_id) }}
                     >
                       {trader.trader_name}
+                      <span className="ml-2 text-xs font-mono" style={{ color: '#848E9C' }}>
+                        {(() => {
+                          const exchange = allExchanges?.find((e: any) => e.id === trader.exchange);
+                          const apiKeyLast6 = exchange?.apiKey ? exchange.apiKey.slice(-6) : '******';
+                          return `[···${apiKeyLast6}]`;
+                        })()}
+                      </span>
                     </div>
                     <div className="text-lg md:text-2xl font-bold mono mb-1" style={{ color: (trader.total_pnl ?? 0) >= 0 ? '#0ECB81' : '#F6465D' }}>
                       {(trader.total_pnl ?? 0) >= 0 ? '+' : ''}{trader.total_pnl_pct?.toFixed(2) || '0.00'}%

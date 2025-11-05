@@ -18,6 +18,7 @@ type FuturesTrader struct {
 	client       *futures.Client // 交易客户端（可能是测试网）
 	dataClient   *futures.Client // 数据客户端（始终使用实盘）
 	useTestnet   bool            // 是否使用测试网交易
+	isDualSide   bool            // 是否为双向持仓模式
 	
 	// 余额缓存
 	cachedBalance     map[string]interface{}
@@ -59,6 +60,7 @@ func NewFuturesTrader(apiKey, secretKey string, testnet bool) *FuturesTrader {
 		client:           client,
 		dataClient:       dataClient,
 		useTestnet:       testnet,
+		isDualSide:       false, // 默认单向持仓
 		cacheDuration:    15 * time.Second, // 15秒缓存
 		timeSyncInterval: 30 * time.Second,
 	}
@@ -67,11 +69,8 @@ func NewFuturesTrader(apiKey, secretKey string, testnet bool) *FuturesTrader {
 		log.Printf("⚠️ 初始化同步币安服务器时间失败: %v", err)
 	}
 
-	// 设置双向持仓模式（Hedge Mode）
-	// 这是必需的，因为代码中使用了 PositionSide (LONG/SHORT)
-	if err := trader.setDualSidePosition(); err != nil {
-		log.Printf("⚠️ 设置双向持仓模式失败: %v (如果已是双向模式则忽略此警告)", err)
-	}
+	// 检测持仓模式
+	trader.detectPositionMode()
 
 	return trader
 }
@@ -291,28 +290,31 @@ func (t *FuturesTrader) SetMarginMode(symbol string, isCrossMargin bool) error {
 	return nil
 }
 
-// setDualSidePosition 设置双向持仓模式（初始化时调用）
-func (t *FuturesTrader) setDualSidePosition() error {
-	// 尝试设置双向持仓模式
-	err := t.callWithTimeSync("设置双向持仓模式", func() error {
-		return t.client.NewChangePositionModeService().
-			DualSide(true). // true = 双向持仓（Hedge Mode）
-			Do(context.Background())
-	})
-
+// detectPositionMode 检测持仓模式（单向/双向）
+func (t *FuturesTrader) detectPositionMode() {
+	// 尝试设置双向模式，根据错误判断当前状态
+	ctx := context.Background()
+	err := t.client.NewChangePositionModeService().
+		DualSide(true).
+		Do(ctx)
+	
 	if err != nil {
-		// 如果错误信息包含"No need to change"，说明已经是双向持仓模式
 		if contains(err.Error(), "No need to change position side") {
-			log.Printf("  ✓ 账户已是双向持仓模式（Hedge Mode）")
-			return nil
+			// 已经是双向持仓模式
+			t.isDualSide = true
+			log.Printf("✓ 持仓模式: 双向持仓 (Hedge Mode) - 支持同时持有多空")
+			return
 		}
-		// 其他错误则返回（但在调用方不会中断初始化）
-		return err
+		// 可能已经是单向持仓，或者有持仓无法切换
+		t.isDualSide = false
+		log.Printf("✓ 持仓模式: 单向持仓 (One-way Mode) - 仅支持单向持仓")
+		log.Printf("  ℹ️  如需使用双向持仓，请在币安后台手动开启")
+		return
 	}
-
-	log.Printf("  ✓ 账户已切换为双向持仓模式（Hedge Mode）")
-	log.Printf("  ℹ️  双向持仓模式允许同时持有多单和空单")
-	return nil
+	
+	// 成功切换为双向模式
+	t.isDualSide = true
+	log.Printf("✓ 已切换为双向持仓模式 (Hedge Mode)")
 }
 
 // SetLeverage 设置杠杆（智能判断+冷却期）
@@ -399,13 +401,18 @@ func (t *FuturesTrader) OpenLong(symbol string, quantity float64, leverage int) 
 	var order *futures.CreateOrderResponse
 	err = t.callWithTimeSync("开多仓", func() error {
 		var innerErr error
-		order, innerErr = t.client.NewCreateOrderService().
+		orderService := t.client.NewCreateOrderService().
 			Symbol(symbol).
 			Side(futures.SideTypeBuy).
-			PositionSide(futures.PositionSideTypeLong).
 			Type(futures.OrderTypeMarket).
-			Quantity(quantityStr).
-			Do(context.Background())
+			Quantity(quantityStr)
+		
+		// 只有双向持仓模式才需要 PositionSide
+		if t.isDualSide {
+			orderService = orderService.PositionSide(futures.PositionSideTypeLong)
+		}
+		
+		order, innerErr = orderService.Do(context.Background())
 		return innerErr
 	})
 
@@ -458,13 +465,18 @@ func (t *FuturesTrader) OpenShort(symbol string, quantity float64, leverage int)
 	var order *futures.CreateOrderResponse
 	err = t.callWithTimeSync("开空仓", func() error {
 		var innerErr error
-		order, innerErr = t.client.NewCreateOrderService().
+		orderService := t.client.NewCreateOrderService().
 			Symbol(symbol).
 			Side(futures.SideTypeSell).
-			PositionSide(futures.PositionSideTypeShort).
 			Type(futures.OrderTypeMarket).
-			Quantity(quantityStr).
-			Do(context.Background())
+			Quantity(quantityStr)
+		
+		// 只有双向持仓模式才需要 PositionSide
+		if t.isDualSide {
+			orderService = orderService.PositionSide(futures.PositionSideTypeShort)
+		}
+		
+		order, innerErr = orderService.Do(context.Background())
 		return innerErr
 	})
 

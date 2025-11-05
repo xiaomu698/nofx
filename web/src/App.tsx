@@ -157,6 +157,25 @@ function App() {
 
   const selectedTrader = traders?.find((t) => t.trader_id === selectedTraderId);
 
+  // 加载交易所配置以显示密钥后6位
+  const [exchangeConfigs, setExchangeConfigs] = useState<any[]>([]);
+  useEffect(() => {
+    const loadExchanges = async () => {
+      try {
+        const exchanges = await api.getExchangeConfigs();
+        setExchangeConfigs(exchanges);
+      } catch (error) {
+        console.error('Failed to load exchanges:', error);
+      }
+    };
+    if (token) {
+      loadExchanges();
+    }
+  }, [token]);
+  
+  // 用于显示密钥后6位
+  console.log('交易所配置加载:', exchangeConfigs.length);
+
   // Handle routing
   useEffect(() => {
     const handlePopState = () => {
@@ -437,6 +456,7 @@ function App() {
             traders={traders}
             selectedTraderId={selectedTraderId}
             onTraderSelect={setSelectedTraderId}
+            exchangeConfigs={exchangeConfigs}
           />
         )}
       </main>
@@ -483,6 +503,7 @@ function TraderDetailsPage({
   account,
   positions,
   decisions,
+  exchangeConfigs,
   lastUpdate,
   language,
   traders,
@@ -500,6 +521,7 @@ function TraderDetailsPage({
   stats?: Statistics;
   lastUpdate: string;
   language: Language;
+  exchangeConfigs: any[];
 }) {
   if (!selectedTrader) {
     return (
@@ -539,6 +561,15 @@ function TraderDetailsPage({
               🤖
             </span>
             {selectedTrader.trader_name}
+            {exchangeConfigs.length > 0 && (
+              <span className="ml-2 text-base font-mono" style={{ color: '#848E9C' }}>
+                {(() => {
+                  const exchange = exchangeConfigs?.find((e: any) => e.id === selectedTrader.exchange_id);
+                  const apiKeyLast6 = exchange?.apiKey ? exchange.apiKey.slice(-6) : '******';
+                  return `[Key: ···${apiKeyLast6}]`;
+                })()}
+              </span>
+            )}
           </h2>
           
           {/* Trader Selector */}

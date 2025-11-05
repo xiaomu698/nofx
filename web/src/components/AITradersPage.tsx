@@ -357,35 +357,27 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
     if (!confirm(t('confirmDeleteExchange', language))) return;
     
     try {
-      const updatedExchanges = allExchanges?.map(e => 
-        e.id === exchangeId ? { ...e, apiKey: '', secretKey: '', enabled: false } : e
-      ) || [];
+      // 调用真正的DELETE API删除交易所配置
+      await api.deleteExchange(exchangeId);
       
-      const request = {
-        exchanges: Object.fromEntries(
-          updatedExchanges.map(exchange => [
-            exchange.id,
-            {
-              enabled: exchange.enabled,
-              api_key: exchange.apiKey || '',
-              secret_key: exchange.secretKey || '',
-              testnet: exchange.testnet || false
-            }
-          ])
-        )
-      };
-      
-      await api.updateExchangeConfigs(request);
+      // 从前端状态中移除已删除的交易所
+      const updatedExchanges = allExchanges?.filter(e => e.id !== exchangeId) || [];
       setAllExchanges(updatedExchanges);
+      
+      // 关闭模态框
       setShowExchangeModal(false);
       setEditingExchange(null);
-    } catch (error) {
+      
+      // 显示成功消息（可选）
+      alert(t('exchangeDeletedSuccess', language) || '交易所配置已成功删除');
+    } catch (error: any) {
       console.error('Failed to delete exchange config:', error);
-      alert(t('deleteExchangeConfigFailed', language));
+      // 显示错误消息（包含后端返回的详细错误）
+      alert(error.message || t('deleteExchangeConfigFailed', language));
     }
   };
 
-  const handleSaveExchangeConfig = async (exchangeId: string, apiKey: string, secretKey?: string, testnet?: boolean, hyperliquidWalletAddr?: string, asterUser?: string, asterSigner?: string, asterPrivateKey?: string) => {
+  const handleSaveExchangeConfig = async (exchangeId: string, name: string, type: string, apiKey: string, secretKey?: string, testnet?: boolean, hyperliquidWalletAddr?: string, asterUser?: string, asterSigner?: string, asterPrivateKey?: string) => {
     try {
       // 找到要配置的交易所（从supportedExchanges中）
       const exchangeToUpdate = supportedExchanges?.find(e => e.id === exchangeId);
@@ -402,7 +394,9 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
         // 更新现有配置
         updatedExchanges = allExchanges?.map(e => 
           e.id === exchangeId ? { 
-            ...e, 
+            ...e,
+            name,
+            type,
             apiKey, 
             secretKey, 
             testnet, 
@@ -416,7 +410,9 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
       } else {
         // 添加新配置
         const newExchange = { 
-          ...exchangeToUpdate, 
+          ...exchangeToUpdate,
+          name,
+          type,
           apiKey, 
           secretKey, 
           testnet, 
@@ -434,6 +430,8 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
           updatedExchanges.map(exchange => [
             exchange.id,
             {
+              name: exchange.name || '',
+              type: exchange.type || '',
               enabled: exchange.enabled,
               api_key: exchange.apiKey || '',
               secret_key: exchange.secretKey || '',
@@ -669,7 +667,12 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
 
         {traders && traders.length > 0 ? (
           <div className="space-y-3 md:space-y-4">
-            {traders.map(trader => (
+            {traders.map(trader => {
+              // 获取该交易员使用的交易所配置
+              const traderExchange = allExchanges?.find(e => e.id === trader.exchange_id);
+              const apiKeyLast6 = traderExchange?.apiKey ? traderExchange.apiKey.slice(-6) : '******';
+              
+              return (
               <div key={trader.trader_id}
                    className="flex flex-col md:flex-row md:items-center justify-between p-3 md:p-4 rounded transition-all hover:translate-y-[-1px] gap-3 md:gap-4"
                    style={{ background: '#0B0E11', border: '1px solid #2B3139' }}>
@@ -684,11 +687,17 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
                   <div className="min-w-0">
                     <div className="font-bold text-base md:text-lg truncate" style={{ color: '#EAECEF' }}>
                       {trader.trader_name}
+                      <span className="ml-2 text-xs font-mono" style={{ color: '#848E9C' }}>
+                        [Key: ···{apiKeyLast6}]
+                      </span>
                     </div>
                     <div className="text-xs md:text-sm truncate" style={{
                       color: trader.ai_model.includes('deepseek') ? '#60a5fa' : '#c084fc'
                     }}>
                       {getModelDisplayName(trader.ai_model.split('_').pop() || trader.ai_model)} Model • {trader.exchange_id?.toUpperCase()}
+                      {traderExchange?.name && traderExchange.name !== traderExchange.id && (
+                        <span style={{ color: '#848E9C' }}> • {traderExchange.name}</span>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -751,7 +760,8 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
                   </div>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         ) : (
           <div className="text-center py-12 md:py-16" style={{ color: '#848E9C' }}>
@@ -1160,12 +1170,15 @@ function ExchangeConfigModal({
 }: {
   allExchanges: Exchange[];
   editingExchangeId: string | null;
-  onSave: (exchangeId: string, apiKey: string, secretKey?: string, testnet?: boolean, hyperliquidWalletAddr?: string, asterUser?: string, asterSigner?: string, asterPrivateKey?: string) => Promise<void>;
+  onSave: (exchangeId: string, name: string, type: string, apiKey: string, secretKey?: string, testnet?: boolean, hyperliquidWalletAddr?: string, asterUser?: string, asterSigner?: string, asterPrivateKey?: string) => Promise<void>;
   onDelete: (exchangeId: string) => void;
   onClose: () => void;
   language: Language;
 }) {
   const [selectedExchangeId, setSelectedExchangeId] = useState(editingExchangeId || '');
+  const [customName, setCustomName] = useState('');
+  const [customId, setCustomId] = useState('');
+  const [selectedType, setSelectedType] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [secretKey, setSecretKey] = useState('');
   const [passphrase, setPassphrase] = useState('');
@@ -1179,12 +1192,35 @@ function ExchangeConfigModal({
   const [asterSigner, setAsterSigner] = useState('');
   const [asterPrivateKey, setAsterPrivateKey] = useState('');
 
-  // 获取当前编辑的交易所信息
-  const selectedExchange = allExchanges?.find(e => e.id === selectedExchangeId);
+  // 获取当前编辑或选择的交易所信息
+  // 编辑模式：从用户配置的allExchanges中查找
+  // 新建模式：从支持的交易所列表中查找
+  const selectedExchange = editingExchangeId 
+    ? allExchanges?.find(e => e.id === editingExchangeId)
+    : allExchanges?.find(e => e.id === selectedExchangeId);
+
+  console.log('🔍 ExchangeConfigModal - 查找交易所:', { 
+    editingExchangeId, 
+    selectedExchangeId, 
+    allExchangesCount: allExchanges?.length,
+    allExchangesIds: allExchanges?.map(e => e.id),
+    selectedExchange: selectedExchange?.id
+  });
 
   // 如果是编辑现有交易所，初始化表单数据
   useEffect(() => {
-    if (editingExchangeId && selectedExchange) {
+    if (editingExchangeId) {
+      setSelectedExchangeId(editingExchangeId); // 同步ID
+      console.log('✅ 编辑模式：同步ID', editingExchangeId);
+    }
+  }, [editingExchangeId]);
+
+  useEffect(() => {
+    if (selectedExchange) {
+      console.log('✅ 加载交易所数据到表单:', selectedExchange);
+      setCustomName(selectedExchange.name || '');
+      setCustomId(selectedExchange.id || '');
+      setSelectedType(selectedExchange.type || '');
       setApiKey(selectedExchange.apiKey || '');
       setSecretKey(selectedExchange.secretKey || '');
       setPassphrase(''); // Don't load existing passphrase for security
@@ -1194,30 +1230,35 @@ function ExchangeConfigModal({
       setAsterUser(selectedExchange.asterUser || '');
       setAsterSigner(selectedExchange.asterSigner || '');
       setAsterPrivateKey(''); // Don't load existing private key for security
+    } else {
+      console.log('❌ 未找到交易所数据');
     }
-  }, [editingExchangeId, selectedExchange]);
+  }, [selectedExchange]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedExchangeId) return;
+    
+    // 确定使用的ID和类型
+    const finalId = editingExchangeId || customId || selectedExchangeId;
+    const finalType = selectedType || selectedExchange?.type || '';
+    const finalName = customName || selectedExchange?.name || '';
+    
+    if (!finalId || !finalType) return;
     
     // 根据交易所类型验证不同字段
-    if (selectedExchange?.id === 'binance') {
+    if (finalType === 'binance' || selectedExchange?.id === 'binance') {
       if (!apiKey.trim() || !secretKey.trim()) return;
-      await onSave(selectedExchangeId, apiKey.trim(), secretKey.trim(), testnet);
-    } else if (selectedExchange?.id === 'hyperliquid') {
+      await onSave(finalId, finalName, finalType, apiKey.trim(), secretKey.trim(), testnet);
+    } else if (finalType === 'hyperliquid' || selectedExchange?.id === 'hyperliquid') {
       if (!apiKey.trim()) return // 只验证私钥，钱包地址自动从私钥生成
-      await onSave(selectedExchangeId, apiKey.trim(), '', testnet, '') // 传空字符串，后端自动生成地址
-    } else if (selectedExchange?.id === 'aster') {
+      await onSave(finalId, finalName, finalType, apiKey.trim(), '', testnet, '') // 传空字符串，后端自动生成地址
+    } else if (finalType === 'aster' || selectedExchange?.id === 'aster') {
       if (!asterUser.trim() || !asterSigner.trim() || !asterPrivateKey.trim()) return;
-      await onSave(selectedExchangeId, '', '', testnet, undefined, asterUser.trim(), asterSigner.trim(), asterPrivateKey.trim());
-    } else if (selectedExchange?.id === 'okx') {
-      if (!apiKey.trim() || !secretKey.trim() || !passphrase.trim()) return;
-      await onSave(selectedExchangeId, apiKey.trim(), secretKey.trim(), testnet);
+      await onSave(finalId, finalName, finalType, '', '', testnet, undefined, asterUser.trim(), asterSigner.trim(), asterPrivateKey.trim());
     } else {
       // 默认情况（其他CEX交易所）
       if (!apiKey.trim() || !secretKey.trim()) return;
-      await onSave(selectedExchangeId, apiKey.trim(), secretKey.trim(), testnet);
+      await onSave(finalId, finalName, finalType, apiKey.trim(), secretKey.trim(), testnet);
     }
   };
 
@@ -1250,24 +1291,82 @@ function ExchangeConfigModal({
 
         <form onSubmit={handleSubmit} className="space-y-4">
           {!editingExchangeId && (
+            <>
+              <div>
+                <label className="block text-sm font-semibold mb-2" style={{ color: '#EAECEF' }}>
+                  {t('selectExchange', language)} / 交易所类型
+                </label>
+                <select
+                  value={selectedExchangeId}
+                  onChange={(e) => {
+                    setSelectedExchangeId(e.target.value);
+                    const ex = availableExchanges.find(ex => ex.id === e.target.value);
+                    if (ex) {
+                      setSelectedType(ex.type);
+                    }
+                  }}
+                  className="w-full px-3 py-2 rounded"
+                  style={{ background: '#0B0E11', border: '1px solid #2B3139', color: '#EAECEF' }}
+                  required
+                >
+                  <option value="">{t('pleaseSelectExchange', language)}</option>
+                  {availableExchanges.map(exchange => (
+                    <option key={exchange.id} value={exchange.id}>
+                      {getShortName(exchange.name)} ({exchange.type.toUpperCase()})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-sm font-semibold mb-2" style={{ color: '#EAECEF' }}>
+                  自定义ID（可选）
+                </label>
+                <input
+                  type="text"
+                  value={customId}
+                  onChange={(e) => setCustomId(e.target.value)}
+                  placeholder="留空则自动生成，如：binance_bot1"
+                  className="w-full px-3 py-2 rounded"
+                  style={{ background: '#0B0E11', border: '1px solid #2B3139', color: '#EAECEF' }}
+                />
+                <div className="text-xs mt-1" style={{ color: '#848E9C' }}>
+                  💡 用于区分多个相同类型的交易所账户
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-semibold mb-2" style={{ color: '#EAECEF' }}>
+                  自定义名称（可选）
+                </label>
+                <input
+                  type="text"
+                  value={customName}
+                  onChange={(e) => setCustomName(e.target.value)}
+                  placeholder="如：主账户、机器人1号、马丁策略专用"
+                  className="w-full px-3 py-2 rounded"
+                  style={{ background: '#0B0E11', border: '1px solid #2B3139', color: '#EAECEF' }}
+                />
+                <div className="text-xs mt-1" style={{ color: '#848E9C' }}>
+                  💡 留空则使用默认名称
+                </div>
+              </div>
+            </>
+          )}
+          
+          {editingExchangeId && (
             <div>
               <label className="block text-sm font-semibold mb-2" style={{ color: '#EAECEF' }}>
-                {t('selectExchange', language)}
+                自定义名称
               </label>
-              <select
-                value={selectedExchangeId}
-                onChange={(e) => setSelectedExchangeId(e.target.value)}
+              <input
+                type="text"
+                value={customName}
+                onChange={(e) => setCustomName(e.target.value)}
+                placeholder="如：主账户、机器人1号、马丁策略专用"
                 className="w-full px-3 py-2 rounded"
                 style={{ background: '#0B0E11', border: '1px solid #2B3139', color: '#EAECEF' }}
-                required
-              >
-                <option value="">{t('pleaseSelectExchange', language)}</option>
-                {availableExchanges.map(exchange => (
-                  <option key={exchange.id} value={exchange.id}>
-                    {getShortName(exchange.name)} ({exchange.type.toUpperCase()})
-                  </option>
-                ))}
-              </select>
+              />
             </div>
           )}
 

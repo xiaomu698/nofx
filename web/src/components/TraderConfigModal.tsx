@@ -71,7 +71,14 @@ export function TraderConfigModal({
   const [promptTemplates, setPromptTemplates] = useState<{name: string}[]>([]);
 
   useEffect(() => {
+    console.log('📝 TraderConfigModal useEffect triggered:', { 
+      hasTraderData: !!traderData, 
+      isEditMode, 
+      traderData 
+    });
+    
     if (traderData) {
+      console.log('✅ Setting formData from traderData:', traderData);
       setFormData(traderData);
       // 设置已选择的币种
       if (traderData.trading_symbols) {
@@ -79,6 +86,7 @@ export function TraderConfigModal({
         setSelectedCoins(coins);
       }
     } else if (!isEditMode) {
+      console.log('📝 Initializing empty form (create mode)');
       setFormData({
         trader_name: '',
         ai_model: availableModels[0]?.id || '',
@@ -148,7 +156,17 @@ export function TraderConfigModal({
     setFormData(prev => ({ ...prev, trading_symbols: symbolsString }));
   }, [selectedCoins]);
 
-  if (!isOpen) return null;
+  if (!isOpen) {
+    console.log('❌ Modal not open, returning null');
+    return null;
+  }
+
+  console.log('🎨 Rendering TraderConfigModal:', { 
+    isEditMode, 
+    formData, 
+    availableModels: availableModels?.length, 
+    availableExchanges: availableExchanges?.length 
+  });
 
   const handleInputChange = (field: keyof TraderConfigData, value: any) => {
     setFormData(prev => ({ ...prev, [field]: value }));
