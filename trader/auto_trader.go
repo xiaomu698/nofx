@@ -33,6 +33,7 @@ type AutoTraderConfig struct {
 	// 币安API配置
 	BinanceAPIKey    string
 	BinanceSecretKey string
+	BinanceTestnet   bool // 是否使用测试网
 
 	// Hyperliquid配置
 	HyperliquidPrivateKey string
@@ -212,7 +213,7 @@ func NewAutoTrader(traderConfig AutoTraderConfig, db *config.Database, userID st
 	switch traderConfig.Exchange {
 	case "binance":
 		log.Printf("🏦 [%s] 使用币安合约交易", traderConfig.Name)
-		trader = NewFuturesTrader(traderConfig.BinanceAPIKey, traderConfig.BinanceSecretKey)
+		trader = NewFuturesTrader(traderConfig.BinanceAPIKey, traderConfig.BinanceSecretKey, traderConfig.BinanceTestnet)
 	case "hyperliquid":
 		log.Printf("🏦 [%s] 使用Hyperliquid交易", traderConfig.Name)
 		trader, err = NewHyperliquidTrader(traderConfig.HyperliquidPrivateKey, traderConfig.HyperliquidWalletAddr, traderConfig.HyperliquidTestnet)

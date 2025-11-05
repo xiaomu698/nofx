@@ -15,8 +15,10 @@ import (
 
 // FuturesTrader 币安合约交易器
 type FuturesTrader struct {
-	client *futures.Client
-
+	client       *futures.Client // 交易客户端（可能是测试网）
+	dataClient   *futures.Client // 数据客户端（始终使用实盘）
+	useTestnet   bool            // 是否使用测试网交易
+	
 	// 余额缓存
 	cachedBalance     map[string]interface{}
 	balanceCacheTime  time.Time
@@ -37,10 +39,26 @@ type FuturesTrader struct {
 }
 
 // NewFuturesTrader 创建合约交易器
-func NewFuturesTrader(apiKey, secretKey string) *FuturesTrader {
+func NewFuturesTrader(apiKey, secretKey string, testnet bool) *FuturesTrader {
+	// 创建交易客户端（根据testnet参数决定是否使用测试网）
 	client := futures.NewClient(apiKey, secretKey)
+	
+	// 创建数据客户端（始终使用实盘API获取真实市场数据）
+	dataClient := futures.NewClient(apiKey, secretKey)
+	
+	// 如果是测试网交易，设置交易客户端为测试网API
+	if testnet {
+		client.BaseURL = "https://testnet.binancefuture.com"
+		log.Printf("🧪 交易执行: 使用币安期货测试网 %s", client.BaseURL)
+		log.Printf("📊 数据获取: 使用币安实盘API（真实市场数据）")
+	} else {
+		log.Printf("⚠️  交易执行: 使用币安实盘API（真实资金）")
+	}
+	
 	trader := &FuturesTrader{
 		client:           client,
+		dataClient:       dataClient,
+		useTestnet:       testnet,
 		cacheDuration:    15 * time.Second, // 15秒缓存
 		timeSyncInterval: 30 * time.Second,
 	}
@@ -118,11 +136,16 @@ func (t *FuturesTrader) GetBalance() (map[string]interface{}, error) {
 	t.balanceCacheMutex.RUnlock()
 
 	// 缓存过期或不存在，调用API
-	log.Printf("🔄 缓存过期，正在调用币安API获取账户余额...")
+	if t.useTestnet {
+		log.Printf("🔄 缓存过期，正在调用币安测试网API获取账户余额...")
+	} else {
+		log.Printf("🔄 缓存过期，正在调用币安实盘API获取账户余额...")
+	}
 
 	var account *futures.Account
 	err := t.callWithTimeSync("获取账户信息", func() error {
 		var innerErr error
+		// ✅ 账户余额始终从测试网获取（测试网账户独立）
 		account, innerErr = t.client.NewGetAccountService().Do(context.Background())
 		return innerErr
 	})
@@ -163,11 +186,16 @@ func (t *FuturesTrader) GetPositions() ([]map[string]interface{}, error) {
 	t.positionsCacheMutex.RUnlock()
 
 	// 缓存过期或不存在，调用API
-	log.Printf("🔄 缓存过期，正在调用币安API获取持仓信息...")
+	if t.useTestnet {
+		log.Printf("🔄 缓存过期，正在调用币安测试网API获取持仓信息...")
+	} else {
+		log.Printf("🔄 缓存过期，正在调用币安实盘API获取持仓信息...")
+	}
 
 	var positions []*futures.PositionRisk
 	err := t.callWithTimeSync("获取持仓信息", func() error {
 		var innerErr error
+		// ✅ 持仓信息从测试网获取（测试网持仓独立）
 		positions, innerErr = t.client.NewGetPositionRiskService().Do(context.Background())
 		return innerErr
 	})
